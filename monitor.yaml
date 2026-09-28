@@ -1,0 +1,48 @@
+name: Ransomware KR Monitor
+
+on:
+  schedule:
+    # 매시 7분에 실행 (정시는 러너 혼잡으로 지연이 잦습니다)
+    - cron: "7 * * * *"
+  workflow_dispatch:        # Actions 탭에서 수동 실행용
+
+# state.json 커밋을 위해 쓰기 권한이 필요합니다
+permissions:
+  contents: write
+
+concurrency:
+  group: ransomware-kr-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Python 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 모니터링 실행
+        env:
+          RANSOMWARE_API_KEY: ${{ secrets.RANSOMWARE_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TARGET_COUNTRY: "KR"
+          STATE_FILE: "state.json"
+        run: python monitor.py
+
+      - name: 상태 파일 커밋
+        run: |
+          if [[ -z "$(git status --porcelain state.json)" ]]; then
+            echo "변경 사항 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git commit -m "chore: update monitor state"
+          git push
